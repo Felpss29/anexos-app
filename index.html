@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Processador de Anexos CAIXA</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Bibliotecas Externas -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  
+  <style>
+    :root {
+      --bg-color: #f1f5f9;
+      --card-bg: #ffffff;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --success-bg: #d1fae5;
+      --warning: #f59e0b;
+      --warning-bg: #fef3c7;
+      --danger: #ef4444;
+      --danger-bg: #fee2e2;
+      --slate: #475569;
+      --border-color: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    }
+    
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', sans-serif; background-color: var(--bg-color); color: var(--text-main); line-height: 1.5; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 2rem 1rem; }
+    
+    header { display: flex; align-items: center; gap: 1.5rem; margin-bottom: 2rem; }
+    h1 { font-size: 1.8rem; font-weight: 700; color: var(--slate); }
+    
+    .upload-area {
+      background-color: var(--card-bg); border: 2px dashed var(--primary);
+      border-radius: var(--radius); padding: 3rem 2rem; text-align: center;
+      cursor: pointer; transition: all 0.3s ease; box-shadow: var(--shadow); margin-bottom: 2rem;
+    }
+    .upload-area:hover { background-color: #eff6ff; }
+    .upload-area input { display: none; }
+    .upload-area svg { width: 48px; height: 48px; color: var(--primary); margin-bottom: 1rem; }
+    
+    .dashboard { display: grid; grid-template-columns: 1fr 1fr 300px; gap: 1.5rem; margin-bottom: 2rem; }
+    .card { background-color: var(--card-bg); border-radius: var(--radius); padding: 1.5rem; box-shadow: var(--shadow); display: flex; flex-direction: column; justify-content: center; }
+    .card-title { font-size: 0.9rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600; letter-spacing: 0.05em; }
+    .card-value { font-size: 2.5rem; font-weight: 700; color: var(--slate); margin-top: 0.5rem; }
+    .chart-container { background-color: var(--card-bg); border-radius: var(--radius); padding: 1rem; box-shadow: var(--shadow); height: 200px; display: flex; align-items: center; justify-content: center; }
+    
+    .table-container { background-color: var(--card-bg); border-radius: var(--radius); box-shadow: var(--shadow); overflow-x: auto; margin-bottom: 2rem; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 1rem; text-align: left; border-bottom: 1px solid var(--border-color); }
+    th { background-color: #f8fafc; font-weight: 600; color: var(--slate); }
+    tr:last-child td { border-bottom: none; }
+    
+    .status-badge { display: inline-block; padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.8rem; font-weight: 600; }
+    .status-pronto { background-color: var(--success-bg); color: var(--success); }
+    .status-falta { background-color: var(--warning-bg); color: var(--warning); }
+    .status-duplicado { background-color: var(--danger-bg); color: var(--danger); }
+    .status-enviado { background-color: #dbeafe; color: #1e3a8a; }
+    .status-erro { background-color: #fecdd3; color: #9f1239; }
+    
+    select.obra-select { padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 6px; font-family: inherit; font-size: 0.9rem; color: var(--text-main); background-color: white; outline: none; width: 100%; }
+    select.obra-select:focus { border-color: var(--primary); }
+    
+    .actions { display: flex; justify-content: flex-end; }
+    button.btn-primary { background-color: var(--primary); color: white; border: none; padding: 0.75rem 1.5rem; font-size: 1rem; font-weight: 600; border-radius: 8px; cursor: pointer; box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.5); transition: background-color 0.2s; }
+    button.btn-primary:hover { background-color: var(--primary-hover); }
+    button.btn-primary:disabled { background-color: var(--text-muted); cursor: not-allowed; box-shadow: none; }
+    
+    .loader { border: 4px solid #f3f3f3; border-top: 4px solid var(--primary); border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; display: inline-block; vertical-align: middle; margin-left: 10px; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    #overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,0.8); display: flex; align-items: center; justify-content: center; flex-direction: column; z-index: 1000; }
+    #overlay p { margin-top: 1rem; font-weight: 600; color: var(--slate); }
+    #toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 9999; }
+    .toast { background-color: var(--slate); color: white; padding: 1rem; border-radius: 8px; margin-top: 10px; box-shadow: var(--shadow); opacity: 1; transition: opacity 0.5s; }
+    .toast.error { background-color: var(--danger); }
+    .toast.success { background-color: var(--success); }
+    #main-content { display: none; }
+  </style>
+</head>
+<body>
+  
+  <div id="overlay">
+    <div class="loader" style="width: 50px; height: 50px; border-width: 6px;"></div>
+    <p id="overlay-text">Conectando ao Backend...</p>
+  </div>
+  <div id="toast-container"></div>
+
+  <div class="container">
+    <header>
+      <h1>Processador de Anexos CAIXA</h1>
+    </header>
+
+    <div class="upload-area" id="drop-zone">
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+      </svg>
+      <h3>Clique ou arraste seus Anexos (PDFs) aqui</h3>
+      <p style="color: var(--text-muted); margin-top: 0.5rem;">Arquivos CAIXA de página única ou múltiplas</p>
+      <input type="file" id="file-input" multiple accept="application/pdf">
+    </div>
+
+    <div id="main-content">
+      <div class="dashboard">
+        <div class="card">
+          <div class="card-title">Total Válido do Lote</div>
+          <div class="card-value" id="dash-total">R$ 0,00</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Anexos Prontos</div>
+          <div class="card-value" id="dash-prontos">0 / 0</div>
+        </div>
+        <div class="chart-container">
+          <canvas id="chart-obras"></canvas>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Data</th>
+              <th>Fornecedor / Credor</th>
+              <th>Valor</th>
+              <th>Obra</th>
+            </tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+
+      <div class="actions">
+        <button id="btn-enviar" class="btn-primary" disabled>Confirmar Lote e Integrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Configura o worker do PDF.js
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+    const API_BASE_URL = 'https://anexos-app-backend.onrender.com/api';
+
+    // Variáveis Globais
+    let configBackend = { mapaContas: {}, obras: [], existentes: [] };
+    let loteAtual = [];
+    let idCounter = 0;
+    let chartInstance = null;
+
+    // Elementos da UI
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const tableBody = document.getElementById('table-body');
+    const dashTotal = document.getElementById('dash-total');
+    const dashProntos = document.getElementById('dash-prontos');
+    const mainContent = document.getElementById('main-content');
+    const btnEnviar = document.getElementById('btn-enviar');
+    const overlay = document.getElementById('overlay');
+    const overlayText = document.getElementById('overlay-text');
+
+    window.onload = async function() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/config`);
+        if (!response.ok) throw new Error('Falha ao conectar no servidor local');
+        configBackend = await response.json();
+        hideOverlay();
+        showToast("Conectado ao sistema com sucesso!", "success");
+      } catch (err) {
+        hideOverlay();
+        showToast("Erro ao conectar: " + err.message, "error");
+      }
+      initChart();
+    };
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.style.borderColor = "var(--primary-hover)"; });
+    dropZone.addEventListener('dragleave', (e) => { e.preventDefault(); dropZone.style.borderColor = "var(--primary)"; });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.style.borderColor = "var(--primary)";
+      if (e.dataTransfer.files.length > 0) processarArquivos(e.dataTransfer.files);
+    });
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length > 0) processarArquivos(e.target.files);
+    });
+
+    async function processarArquivos(files) {
+      showOverlay("Analisando PDFs...");
+      mainContent.style.display = 'block';
+      
+      for (let file of files) {
+        if (file.type !== "application/pdf") {
+          showToast(`Arquivo ${file.name} ignorado.`, "error");
+          continue;
+        }
+        
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          const pdfDoc = await pdfjsLib.getDocument(arrayBuffer).promise;
+          
+          for (let i = 1; i <= pdfDoc.numPages; i++) {
+            const page = await pdfDoc.getPage(i);
+            const textContent = await page.getTextContent();
+            const text = textContent.items.map(s => s.str).join(" ");
+            
+            const mCredor = /Nome Destinatário:\s*(.*?)(?:Banco Destino|Código de Barras|DADOS DA OPERAÇÃO|Número|CNPJ|CPF)/i.exec(text);
+            const mData = /Data Efetivação:\s*(\d{2}\/\d{2}\/\d{4})/i.exec(text);
+            const mConta = /Conta Origem:\s*([\d.-]+)\s*\/\s*([\d.-]+)/i.exec(text);
+            
+            let vMatch = /Valor Efetivado:\s*([\d,.]+)/i.exec(text);
+            if (!vMatch || vMatch[1] === "0,00" || vMatch[1] === "0") vMatch = /Valor Lançamento:\s*([\d,.]+)/i.exec(text);
+            
+            if (mCredor && mData && mConta && vMatch) {
+              const credor = mCredor[1].trim();
+              const data = mData[1].trim();
+              const contaFim = mConta[2].trim();
+              const valorStr = vMatch[1].trim();
+              
+              let obra = configBackend.mapaContas[contaFim] || "NÃO IDENTIFICADO";
+              let status = checkStatus(data, credor, valorStr, obra);
+              
+              loteAtual.push({
+                id: idCounter++, fileName: file.name, fileBuffer: arrayBuffer, pageIndex: i - 1,
+                data, credor, valor: valorStr, conta: contaFim, obra, status
+              });
+            }
+          }
+        } catch (e) {
+          console.error(e);
+          showToast(`Erro ao ler ${file.name}`, "error");
+        }
+      }
+      atualizarUI();
+      hideOverlay();
+    }
+
+    function checkStatus(data, credor, valor, obra) {
+      const chave = `${data}|${credor}|${valor}`;
+      if (configBackend.existentes && configBackend.existentes.includes(chave)) return "DUPLICADO";
+      if (obra === "NÃO IDENTIFICADO" || !obra) return "FALTA OBRA";
+      return "PRONTO";
+    }
+
+    function atualizarUI() {
+      renderTable();
+      updateDashboard();
+      const temPronto = loteAtual.some(item => item.status === "PRONTO");
+      btnEnviar.disabled = !temPronto;
+    }
+
+    function renderTable() {
+      tableBody.innerHTML = "";
+      loteAtual.forEach(item => {
+        const tr = document.createElement('tr');
+        let statusClass = "status-pronto";
+        if (item.status === "FALTA OBRA") statusClass = "status-falta";
+        else if (item.status === "DUPLICADO") statusClass = "status-duplicado";
+        else if (item.status === "ENVIADO") statusClass = "status-enviado";
+        else if (item.status === "ERRO") statusClass = "status-erro";
+        
+        let optionsHtml = `<option value="NÃO IDENTIFICADO">NÃO IDENTIFICADO</option>`;
+        (configBackend.obras || []).forEach(o => {
+          const selected = (o === item.obra) ? "selected" : "";
+          optionsHtml += `<option value="${o}" ${selected}>${o}</option>`;
+        });
+        
+        tr.innerHTML = `
+          <td><span class="status-badge ${statusClass}">${item.status}</span></td>
+          <td>${item.data}</td>
+          <td>${item.credor}</td>
+          <td>R$ ${item.valor}</td>
+          <td>
+            <select class="obra-select" onchange="changeObra(${item.id}, this.value)" ${item.status === "ENVIADO" ? "disabled" : ""}>
+              ${optionsHtml}
+            </select>
+          </td>
+        `;
+        tableBody.appendChild(tr);
+      });
+    }
+
+    window.changeObra = function(id, novaObra) {
+      const item = loteAtual.find(i => i.id === id);
+      if (item) {
+        item.obra = novaObra;
+        item.status = checkStatus(item.data, item.credor, item.valor, item.obra);
+        atualizarUI();
+      }
+    };
+
+    function updateDashboard() {
+      let total = 0; let prontos = 0; let obrasCount = {};
+      loteAtual.forEach(item => {
+        if (item.status === "PRONTO" || item.status === "ENVIADO") {
+          prontos++;
+          const valNum = parseFloat(item.valor.replace(/\./g, '').replace(',', '.'));
+          total += valNum;
+          if (!obrasCount[item.obra]) obrasCount[item.obra] = 0;
+          obrasCount[item.obra] += valNum;
+        }
+      });
+      dashTotal.innerText = total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      dashProntos.innerText = `${prontos} / ${loteAtual.length}`;
+      updateChart(obrasCount);
+    }
+
+    function initChart() {
+      const ctx = document.getElementById('chart-obras').getContext('2d');
+      chartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: { labels: [], datasets: [{ data: [], backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#f43f5e'], borderWidth: 0 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { boxWidth: 12, font: { family: 'Inter' } } } } }
+      });
+    }
+
+    function updateChart(obrasCount) {
+      if (!chartInstance) return;
+      chartInstance.data.labels = Object.keys(obrasCount);
+      chartInstance.data.datasets[0].data = Object.values(obrasCount);
+      chartInstance.update();
+    }
+
+    btnEnviar.addEventListener('click', async () => {
+      const itensProntos = loteAtual.filter(i => i.status === "PRONTO");
+      if (itensProntos.length === 0) return;
+      btnEnviar.disabled = true;
+      let sucessoCount = 0;
+      
+      for (let i = 0; i < itensProntos.length; i++) {
+        const item = itensProntos[i];
+        showOverlay(`Enviando para o Google Drive (${i + 1}/${itensProntos.length})...`);
+        
+        try {
+          const { PDFDocument } = PDFLib;
+          const originalPdf = await PDFDocument.load(item.fileBuffer);
+          const newPdf = await PDFDocument.create();
+          const [copiedPage] = await newPdf.copyPages(originalPdf, [item.pageIndex]);
+          newPdf.addPage(copiedPage);
+          const newPdfBase64 = await newPdf.saveAsBase64();
+          
+          const payload = { base64: newPdfBase64, credor: item.credor, dataEfetivacao: item.data, obra: item.obra, valor: item.valor };
+          
+          const response = await fetch(`${API_BASE_URL}/upload`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          
+          const result = await response.json();
+          if (response.ok && result.sucesso) {
+            item.status = "ENVIADO";
+            configBackend.existentes.push(`${item.data}|${item.credor}|${item.valor}`);
+            sucessoCount++;
+          } else {
+            showToast(`Erro na API: ${result.error}`, "error");
+            item.status = "ERRO";
+          }
+        } catch (e) {
+          console.error(e);
+          showToast(`Erro na conexão com o servidor`, "error");
+          item.status = "ERRO";
+        }
+        atualizarUI();
+      }
+      hideOverlay();
+      showToast(`${sucessoCount} anexo(s) integrado(s) com sucesso!`, "success");
+    });
+
+    function showOverlay(text) { overlayText.innerText = text; overlay.style.display = 'flex'; }
+    function hideOverlay() { overlay.style.display = 'none'; }
+    function showToast(msg, type = "success") {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`; toast.innerText = msg;
+      container.appendChild(toast);
+      setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 500); }, 3000);
+    }
+  </script>
+</body>
+</html>
