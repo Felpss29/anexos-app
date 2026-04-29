@@ -213,22 +213,39 @@
             const textContent = await page.getTextContent();
             const text = textContent.items.map(s => s.str).join(" ");
             
-            const mCredor = /Nome Destinatário:\s*(.*?)(?:Banco Destino|Código de Barras|DADOS DA OPERAÇÃO|Número|CNPJ|CPF)/i.exec(text);
-            const mData = /Data Efetivação:\s*(\d{2}\/\d{2}\/\d{4})/i.exec(text);
-            const mConta = /Conta Origem:\s*([\d.-]+)\s*\/\s*([\d.-]+)/i.exec(text);
+            // DEBUG - abra o Console do Navegador (F12) para ver o texto extraído
+            // console.log(`=== PÁGINA ${i} de ${file.name} ===`, text);
+
+            // Credor: "Nome Destinatário: NOME Banco Destino/CNPJ/etc"
+            const mCredor = /Nome Destinat[aá]rio:\s*(.*?)(?:C[oó]digo de Barras|DADOS DA OPERA[CÇ][AÃ]O|N[uú]mero|CNPJ|CPF|Banco)/i.exec(text);
             
+            // Data Efetivação: "Data Efetivação: 02/03/2026"
+            const mData = /Data\s+Efetiva[cç][aã]o:\s*(\d{2}\/\d{2}\/\d{4})/i.exec(text);
+            
+            // Conta Origem: "06406-8 / 000579502099-7"
+            // Precisamos capturar a conta DEPOIS da barra (ex: 000579502099-7)
+            // e extrair o sufixo final XX-Y (ex: 99-7) para o mapa de obras
+            let contaFim = null;
+            const mConta = /Conta\s+Origem:\s*[\d-]+\s*\/\s*([\d-]+)/i.exec(text);
+            if (mConta) {
+              const contaCompleta = mConta[1].trim(); // ex: 000579502099-7
+              // Extrai os últimos 2+ dígitos + dígito verificador: 99-7
+              const sufixo = contaCompleta.match(/(\d{2,4}-\d)$/);
+              contaFim = sufixo ? sufixo[1] : contaCompleta;
+            }
+
+            // Valor: prefere "Valor Efetivado", cai para "Valor Lançamento"
             let vMatch = /Valor Efetivado:\s*([\d,.]+)/i.exec(text);
-            if (!vMatch || vMatch[1] === "0,00" || vMatch[1] === "0") vMatch = /Valor Lançamento:\s*([\d,.]+)/i.exec(text);
-            
-            if (mCredor && mData && mConta && vMatch) {
+            if (!vMatch || vMatch[1] === "0,00" || vMatch[1] === "0") {
+              vMatch = /Valor\s+La[nñ][cç]amento:\s*([\d,.]+)/i.exec(text);
+            }
+
+            if (mCredor && mData && contaFim && vMatch) {
               const credor = mCredor[1].trim();
               const data = mData[1].trim();
-              const contaFim = mConta[2].trim();
               const valorStr = vMatch[1].trim();
-              
               let obra = configBackend.mapaContas[contaFim] || "NÃO IDENTIFICADO";
               let status = checkStatus(data, credor, valorStr, obra);
-              
               loteAtual.push({
                 id: idCounter++, fileName: file.name, fileBuffer: arrayBuffer, pageIndex: i - 1,
                 data, credor, valor: valorStr, conta: contaFim, obra, status
@@ -243,6 +260,7 @@
       atualizarUI();
       hideOverlay();
     }
+
 
     function checkStatus(data, credor, valor, obra) {
       const chave = `${data}|${credor}|${valor}`;
